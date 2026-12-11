@@ -14,10 +14,15 @@
 // copied across when present. No error attribute, because a NACK would keep the
 // stanza pending.
 //
-// It does NOT decode the stanza. Baileys already drops these today, so nothing
-// that used to work stops working; the stanzas are simply acknowledged now.
+// GROUP MESSAGES ARRIVE THIS WAY TOO. The logs show real group chat (type text / media /
+// reaction, from=<id>@g.us, participant=<lid>, with the usual pkmsg + skmsg <enc> children) wrapped in a
+// <status> stanza instead of <message>. Baileys drops it, so for those groups the bot saw nothing at all:
+// no inbound log line, no commands, no chatbot, for the owner too. We now re-label such a stanza as a
+// normal <message> and hand it to Baileys' own CB:message handler, which decrypts and delivers it like any
+// other message. Contact status updates (from=status@broadcast) and newsletters are NOT relayed.
 //
-// Kill switch: set ACK_STATUS_STANZAS=0 in .env to turn it off without a code change.
+// Kill switches (.env): ACK_STATUS_STANZAS=0 turns the whole module off; RELAY_GROUP_STATUS=0 keeps the
+// ack but stops relaying group stanzas as messages.
 
 const ENV_NAME = 'ACK_STATUS_STANZAS';
 
@@ -31,6 +36,23 @@ function buildStatusAck(node) {
     if (a.type) attrs.type = a.type;
 
     return { tag: 'ack', attrs };
+}
+
+const isGroupJid = j => typeof j === 'string' && j.endsWith('@g.us');
+const hasEnc = node => Array.isArray(node?.content) && node.content.some(c => c && c.tag === 'enc');
+
+/** A <status> stanza that is really a group message: from a group, carrying encrypted payloads. */
+function isRelayable(node) {
+    return isGroupJid(node?.attrs?.from) && hasEnc(node);
+}
+/** The same stanza under the tag Baileys understands. Attributes and children are untouched. */
+function asMessageNode(node) {
+    return { ...node, tag: 'message' };
+}
+
+function isRelayEnabled(env = process.env) {
+    const v = String(env.RELAY_GROUP_STATUS === undefined ? '1' : env.RELAY_GROUP_STATUS).trim().toLowerCase();
+    return !['0', 'false', 'off', 'no'].includes(v);
 }
 
 function isEnabled(env = process.env) {
@@ -51,9 +73,21 @@ function attachStatusAck(sock, logger, env = process.env) {
         return null;
     }
 
-    const stats = { acked: 0, failed: 0 };
+    const stats = { acked: 0, failed: 0, relayed: 0 };
+    const relay = isRelayEnabled(env);
 
     ws.on('CB:status', async (node) => {
+        if (relay && isRelayable(node)) {
+            try {
+                ws.emit('CB:message', asMessageNode(node));
+                stats.relayed++;
+                if (stats.relayed <= 3 || stats.relayed % 50 === 0) {
+                    logger.info(`[RELAY] group stanza handed to the message handler #${stats.relayed} (id=${node.attrs.id} type=${node.attrs.type || '-'} from=${node.attrs.from})`);
+                }
+            } catch (e) {
+                logger.warn(`[RELAY] could not relay group stanza ${node.attrs.id}: ${e && e.message}`);
+            }
+        }
         const ack = buildStatusAck(node);
         if (!ack) {
             stats.failed++;
@@ -76,4 +110,4 @@ function attachStatusAck(sock, logger, env = process.env) {
     return stats;
 }
 
-module.exports = { buildStatusAck, attachStatusAck, isEnabled };
+module.exports = { buildStatusAck, attachStatusAck, isEnabled, isRelayable, asMessageNode, isRelayEnabled };

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
-const { buildStatusAck, attachStatusAck, isEnabled } = require('../utils/statusAck');
+const { buildStatusAck, attachStatusAck, isEnabled, isRelayable, asMessageNode, isRelayEnabled } = require('../utils/statusAck');
 
 const quiet = { info() {}, warn() {}, error() {} };
 
@@ -95,4 +95,63 @@ test('attach is skipped safely when the socket lacks sendNode or ws.on', () => {
     assert.strictEqual(attachStatusAck({ ws: new EventEmitter() }, quiet, {}), null);
     assert.strictEqual(attachStatusAck({ sendNode() {} }, quiet, {}), null);
     assert.strictEqual(attachStatusAck(undefined, quiet, {}), null);
+});
+
+// Real shape: a group message wrapped in <status> (pkmsg + skmsg enc children), from the owner's logs.
+const groupTextNode = {
+    tag: 'status',
+    attrs: { from: '120363035429257194@g.us', type: 'text', id: 'A556901842D64956AF5B92943A05C6DA', participant: '43989222822045@lid', t: '1796928474' },
+    content: [{ tag: 'enc', attrs: { type: 'pkmsg', v: '2' }, content: Buffer.from('x') }, { tag: 'enc', attrs: { type: 'skmsg', v: '2' }, content: Buffer.from('y') }]
+};
+
+test('isRelayable: group stanzas with encrypted content only', () => {
+    assert.strictEqual(isRelayable(groupTextNode), true);
+    assert.strictEqual(isRelayable(reactionNode), false, 'no enc children, nothing to decrypt');
+    assert.strictEqual(isRelayable({ ...groupTextNode, attrs: { ...groupTextNode.attrs, from: 'status@broadcast' } }), false, 'contact statuses are not relayed');
+    assert.strictEqual(isRelayable({ ...groupTextNode, attrs: { ...groupTextNode.attrs, from: '1203@newsletter' } }), false);
+    assert.strictEqual(isRelayable(undefined), false);
+});
+
+test('asMessageNode only changes the tag', () => {
+    const m = asMessageNode(groupTextNode);
+    assert.strictEqual(m.tag, 'message');
+    assert.strictEqual(groupTextNode.tag, 'status', 'the original is untouched');
+    assert.deepStrictEqual(m.attrs, groupTextNode.attrs);
+    assert.strictEqual(m.content, groupTextNode.content);
+});
+
+test('a group <status> stanza is handed to the CB:message handler (and still acked)', async () => {
+    const sent = [], got = [];
+    const sock = fakeSock(async (n) => { sent.push(n); });
+    sock.ws.on('CB:message', n => got.push(n));
+    const stats = attachStatusAck(sock, quiet, {});
+    sock.ws.emit('CB:status', groupTextNode);
+    sock.ws.emit('CB:status', statusNode);                // a contact status: acked, not relayed
+    await tick();
+    assert.strictEqual(got.length, 1);
+    assert.strictEqual(got[0].tag, 'message');
+    assert.strictEqual(got[0].attrs.from, '120363035429257194@g.us');
+    assert.strictEqual(stats.relayed, 1);
+    assert.strictEqual(sent.length, 2, 'both stanzas are still acked');
+});
+
+test('RELAY_GROUP_STATUS=0 keeps the ack but stops relaying; a throwing handler never breaks the ack', async () => {
+    const sent = [], got = [];
+    const sock = fakeSock(async (n) => { sent.push(n); });
+    sock.ws.on('CB:message', n => got.push(n));
+    const stats = attachStatusAck(sock, quiet, { RELAY_GROUP_STATUS: '0' });
+    sock.ws.emit('CB:status', groupTextNode);
+    await tick();
+    assert.strictEqual(got.length, 0);
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(stats.relayed, 0);
+    assert.strictEqual(isRelayEnabled({}), true);
+    assert.strictEqual(isRelayEnabled({ RELAY_GROUP_STATUS: 'off' }), false);
+
+    const sock2 = fakeSock(async (n) => { sent.push(n); });
+    sock2.ws.on('CB:message', () => { throw new Error('boom'); });
+    const s2 = attachStatusAck(sock2, quiet, {});
+    assert.doesNotThrow(() => sock2.ws.emit('CB:status', groupTextNode));
+    await tick();
+    assert.strictEqual(s2.acked, 1);
 });

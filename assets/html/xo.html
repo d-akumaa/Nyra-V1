@@ -1,0 +1,177 @@
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;overflow:hidden;font-family:-apple-system,system-ui,Arial,sans-serif;color:#e9edef;background:transparent;overscroll-behavior:none}
+body{padding:8px}
+.app{padding:12px;border:1px solid #2a3942;border-radius:20px;background:linear-gradient(180deg,#14202a,#0b141a)}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.logo{font-weight:900;font-size:17px;letter-spacing:.5px}
+.logo b{color:#22d3ee}.logo i{color:#f472b6;font-style:normal}
+.chips{display:flex;gap:6px;margin-bottom:10px}
+.chip{flex:1;padding:8px 4px;border:1px solid #2a3942;border-radius:12px;background:#111b21;color:#aebac1;font-size:13px;font-weight:700;text-align:center;touch-action:manipulation;cursor:pointer}
+.chip.on{background:#005c4b;border-color:#00a884;color:#fff}
+.chips.hide{display:none}
+.score{display:flex;gap:6px;margin-bottom:10px}
+.sc{flex:1;padding:6px 4px;border-radius:12px;background:#111b21;border:1px solid #2a3942;text-align:center;font-size:11px;color:#8696a0;font-weight:700}
+.sc b{display:block;font-size:20px;margin-top:1px;color:#e9edef}
+.sc.x b{color:#22d3ee}.sc.o b{color:#f472b6}
+.sc.turn{border-color:#00a884;box-shadow:0 0 0 1px #00a884 inset}
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:7px;border-radius:16px;background:#0b141a;border:1px solid #1f2c34}
+.cell{height:96px;border:0;border-radius:12px;background:#1f2c34;color:#fff;font-size:50px;font-weight:900;line-height:1;padding:0;touch-action:manipulation;cursor:pointer;font-family:Arial Black,Arial,sans-serif;transition:background .15s,transform .15s}
+.cell.x{color:#22d3ee;text-shadow:0 0 12px #22d3ee88}
+.cell.o{color:#f472b6;text-shadow:0 0 12px #f472b688}
+.cell.pop{animation:pop .22s ease-out}
+.cell.win{background:#0f4a3d;animation:win .7s ease-in-out infinite}
+.cell.dim{opacity:.45}
+@keyframes pop{0%{transform:scale(.4);opacity:.2}100%{transform:scale(1);opacity:1}}
+@keyframes win{50%{transform:scale(1.07);background:#0d6b55}}
+.status{height:34px;margin:10px 0 8px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#111b21;border:1px solid #2a3942;font-size:14px;font-weight:800}
+.status.good{color:#00e676;border-color:#00a884}
+.status.bad{color:#ff8a80;border-color:#5c2b2b}
+.acts{display:flex;gap:8px}
+.btn{flex:1;height:42px;border:0;border-radius:12px;font-weight:800;font-size:14px;color:#fff;background:#1f2c34;touch-action:manipulation;cursor:pointer}
+.btn.main{background:linear-gradient(180deg,#25d366,#128c4a)}
+.note{margin-top:8px;text-align:center;font-size:10.5px;color:#667781}
+</style></head><body>
+<div class="app">
+  <div class="top"><div class="logo"><b>TIC</b> TAC <i>TOE</i></div></div>
+  <div class="chips" id="modes">
+    <div class="chip on" data-mode="ai">vs Bot</div>
+    <div class="chip" data-mode="pvp">2 Players</div>
+  </div>
+  <div class="chips" id="diffs">
+    <div class="chip" data-diff="easy">Easy</div>
+    <div class="chip on" data-diff="hard">Hard</div>
+  </div>
+  <div class="score">
+    <div class="sc x" id="scX">X (<span id="nX">You</span>)<b id="vX">0</b></div>
+    <div class="sc" id="scD">Draws<b id="vD">0</b></div>
+    <div class="sc o" id="scO">O (<span id="nO">Bot</span>)<b id="vO">0</b></div>
+  </div>
+  <div class="board" id="board"></div>
+  <div class="status" id="status">Your turn</div>
+  <div class="acts">
+    <button class="btn main" id="again">New round</button>
+    <button class="btn" id="reset">Reset score</button>
+  </div>
+  <div class="note">Plays on your phone only &middot; others get their own board</div>
+</div>
+<script>
+(function(){
+  var LINES=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+  var $=function(id){return document.getElementById(id)};
+  var boardEl=$('board'),statusEl=$('status'),cells=[];
+  var board,turn,over,mode='ai',diff='hard',starter='X',botTimer=null,score={X:0,O:0,D:0};
+  var i;
+  for(i=0;i<9;i++){(function(k){
+    var b=document.createElement('button');b.className='cell';
+    b.addEventListener('click',function(){play(k,false)});
+    boardEl.appendChild(b);cells.push(b);
+  })(i)}
+
+  function winner(b){
+    for(var j=0;j<LINES.length;j++){var l=LINES[j];
+      if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[0]]===b[l[2]])return{p:b[l[0]],line:l};}
+    return null;
+  }
+  function full(b){for(var j=0;j<9;j++)if(!b[j])return false;return true}
+
+  // minimax with alpha-beta; bot is O, scores from O's point of view
+  function mm(b,isO,depth,a,be){
+    var w=winner(b);
+    if(w)return w.p==='O'?10-depth:depth-10;
+    if(full(b))return 0;
+    var best=isO?-99:99,j,v;
+    for(j=0;j<9;j++){
+      if(b[j])continue;
+      b[j]=isO?'O':'X';v=mm(b,!isO,depth+1,a,be);b[j]='';
+      if(isO){if(v>best)best=v;if(best>a)a=best}
+      else{if(v<best)best=v;if(best<be)be=best}
+      if(a>=be)break;
+    }
+    return best;
+  }
+  function botMove(){
+    var empty=[],j;
+    for(j=0;j<9;j++)if(!board[j])empty.push(j);
+    if(diff==='easy'&&Math.random()<.6)return empty[Math.floor(Math.random()*empty.length)];
+    var best=-99,picks=[],v;
+    for(j=0;j<empty.length;j++){
+      board[empty[j]]='O';v=mm(board,false,1,-99,99);board[empty[j]]='';
+      if(v>best){best=v;picks=[empty[j]]}else if(v===best)picks.push(empty[j]);
+    }
+    return picks[Math.floor(Math.random()*picks.length)];
+  }
+
+  function render(){
+    for(var j=0;j<9;j++){
+      var c=cells[j];c.textContent=board[j]||'';
+      c.className='cell'+(board[j]?' '+board[j].toLowerCase():'');
+    }
+    $('vX').textContent=score.X;$('vO').textContent=score.O;$('vD').textContent=score.D;
+    $('nX').textContent=mode==='ai'?'You':'P1';$('nO').textContent=mode==='ai'?'Bot':'P2';
+    $('scX').className='sc x'+(!over&&turn==='X'?' turn':'');
+    $('scO').className='sc o'+(!over&&turn==='O'?' turn':'');
+  }
+  function say(t,cls){statusEl.textContent=t;statusEl.className='status'+(cls?' '+cls:'')}
+  function turnText(){
+    if(mode==='ai')return turn==='X'?'Your turn (X)':'Bot is thinking...';
+    return 'Player '+(turn==='X'?'1 (X)':'2 (O)')+' - your turn';
+  }
+
+  function finish(w){
+    over=true;
+    if(w){
+      score[w.p]++;
+      for(var j=0;j<9;j++)cells[j].className+=(w.line.indexOf(j)>-1?' win':' dim');
+      if(mode==='ai')say(w.p==='X'?'You win! \u{1F389}':'Bot wins \u{1F916}',w.p==='X'?'good':'bad');
+      else say('Player '+(w.p==='X'?'1':'2')+' wins! \u{1F389}','good');
+    }else{score.D++;say('Draw \u{1F91D}','')}
+    $('vX').textContent=score.X;$('vO').textContent=score.O;$('vD').textContent=score.D;
+    $('scX').className='sc x';$('scO').className='sc o';
+  }
+
+  function play(k,isBot){
+    if(over||board[k])return;
+    if(mode==='ai'&&turn==='O'&&!isBot)return; // ignore taps while the bot "thinks"
+    board[k]=turn;
+    var w=winner(board);
+    if(w||full(board)){render();cells[k].className+=' pop';finish(w);return}
+    turn=turn==='X'?'O':'X';
+    render();cells[k].className+=' pop';say(turnText());
+    if(mode==='ai'&&turn==='O'){
+      botTimer=setTimeout(function(){botTimer=null;if(!over)play(botMove(),true)},450);
+    }
+  }
+
+  function newRound(keepStarter){
+    if(botTimer){clearTimeout(botTimer);botTimer=null}
+    if(!keepStarter)starter=starter==='X'?'O':'X'; // alternate who opens
+    board=['','','','','','','','',''];over=false;turn=starter;
+    render();say(turnText());
+    if(mode==='ai'&&turn==='O'){botTimer=setTimeout(function(){botTimer=null;if(!over)play(botMove(),true)},550)}
+  }
+  function resetAll(){score={X:0,O:0,D:0};starter='X';newRound(true)}
+
+  function bindChips(id,attr,fn){
+    var chips=$(id).getElementsByClassName('chip');
+    for(var j=0;j<chips.length;j++)(function(ch){
+      ch.addEventListener('click',function(){
+        for(var q=0;q<chips.length;q++)chips[q].className='chip';
+        ch.className='chip on';fn(ch.getAttribute(attr));
+      });
+    })(chips[j]);
+  }
+  bindChips('modes','data-mode',function(m){
+    mode=m;$('diffs').className='chips'+(m==='ai'?'':' hide');
+    resetAll();
+  });
+  bindChips('diffs','data-diff',function(d){diff=d;resetAll()});
+  $('again').addEventListener('click',function(){newRound(false)});
+  $('reset').addEventListener('click',resetAll);
+
+  // keep cells square whatever the screen width is
+  function size(){var w=cells[0].offsetWidth;if(w>20){for(var j=0;j<9;j++){cells[j].style.height=w+'px';cells[j].style.fontSize=Math.round(w*.52)+'px'}}}
+  window.addEventListener('resize',size);
+  newRound(true);size();setTimeout(size,60);
+})();
+</script></body></html>

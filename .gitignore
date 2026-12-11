@@ -1,0 +1,30 @@
+node_modules/
+
+# secrets: never commit real keys (examples are allowed)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# WhatsApp sessions / credentials
+sessions/
+sessions.bak-*/
+auth_info/
+
+# runtime data: chat memory, chatbot state, key files, databases
+data/
+groupData.json
+temp/
+tmp/
+
+*.log
+.DS_Store
+
+# YouTube login cookies for yt-dlp (never commit)
+cookies.txt
+*.cookies.txt
+
+# downloaded tools (yt-dlp, deno, WARP tunnel + its account key)
+bin/

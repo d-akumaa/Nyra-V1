@@ -1,0 +1,38 @@
+{
+  "name": "nyra-v1",
+  "version": "1.0.1",
+  "description": "Nyra: a personal WhatsApp bot (one owner, your own number) with an AI chat personality, stickers, downloaders and tools.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "6.7.24",
+    "axios": "^1.7.2",
+    "dotenv": "^16.4.5",
+    "jszip": "^3.10.1",
+    "long": "^5.2.3",
+    "node-webpmux": "^3.1.7",
+    "@napi-rs/canvas": "^0.1.53",
+    "pino": "^9.0.0",
+    "jimp": "^0.22.12",
+    "genius-lyrics": "^4.4.3",
+    "qrcode-terminal": "^0.12.0",
+    "yt-search": "^2.13.1",
+    "@distube/ytdl-core": "^4.16.12",
+    "msedge-tts": "^2.0.0"
+  },
+  "overrides": {
+    "@whiskeysockets/baileys": {
+      "jimp": "$jimp"
+    },
+    "libsignal": "https://codeload.github.com/WhiskeySockets/libsignal-node/tar.gz/master",
+    "undici": "^7.14.0"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/d-akumaa/Nyra-V1.git"
+  }
+}

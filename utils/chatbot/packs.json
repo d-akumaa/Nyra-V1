@@ -1,0 +1,8 @@
+{
+  "_help": "Telegram sticker pack names per personality. A pack name is the last part of t.me/addstickers/NAME (case-sensitive). Needs TELEGRAM_BOT_TOKEN in .env. Static/video packs only.",
+  "nyra": [
+    "http_tsundera_by_fStikBot",
+    "Animemted",
+    "ettol"
+  ]
+}

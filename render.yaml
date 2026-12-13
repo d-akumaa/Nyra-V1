@@ -1,0 +1,13 @@
+# Optional: deploy the yt-worker on Render as a Docker web service (Blueprint). A residential/home host
+# is more reliable for YouTube than any cloud host, see yt-worker/README.md.
+services:
+  - type: web
+    name: nyra-yt-worker
+    runtime: docker
+    dockerfilePath: ./yt-worker/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: WORKER_KEY
+        generateValue: true

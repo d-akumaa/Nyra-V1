@@ -29,6 +29,7 @@ const http = require('./http');
 
 const jsRuntime = require('./jsRuntime');
 const warp = require('./warp');
+const worker = require('./ytWorker');   // optional remote yt-dlp (YT_WORKER_URL), see yt-worker/
 const BIN_DIR = path.join(__dirname, '..', 'bin');
 const LOCAL_BIN = path.join(BIN_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 const RELEASE = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/';
@@ -532,20 +533,55 @@ async function fetchFile(url, { audioOnly, maxBytes, maxHeight = 720, plain = fa
     }
 }
 
+/**
+ * Runs `viaWorker` and `local` in the order YT_WORKER_MODE says (default: the worker first, then this machine).
+ * kind 'unavailable' / 'toolarge' are final answers about the video, so they are never retried elsewhere.
+ * With no worker configured this is just `local()`.
+ */
+async function withWorker(viaWorker, local) {
+    if (!worker.configured()) return local();
+    const mode = worker.mode();
+    const final = e => e && (e.kind === 'unavailable' || e.kind === 'toolarge');
+    const tryWorker = async () => {
+        if (!worker.usable()) throw Object.assign(new Error('worker is resting after a failure'), { kind: 'other', skipped: true });
+        return viaWorker();
+    };
+    if (mode === 'fallback') {
+        try { return await local(); } catch (e) {
+            if (final(e)) throw e;
+            try { return await tryWorker(); } catch (e2) { if (final(e2) || e2.skipped) throw e2.skipped ? e : e2; console.log(`[ytdlp] worker also failed: ${e2.message}`); throw e; }
+        }
+    }
+    try { return await tryWorker(); } catch (e) {
+        if (final(e)) throw e;
+        if (!e.skipped) console.log(`[ytdlp] worker failed (${e.kind || 'error'}): ${e.message}${mode === 'only' ? '' : ' - using this machine'}`);
+        if (mode === 'only') throw e;
+        return local();
+    }
+}
+
 /** Downloads audio as m4a. Returns { buffer, title, mimetype }. */
 async function downloadAudio(url, { maxBytes = 40 * 1024 * 1024 } = {}) {
-    const r = await fetchFile(url, { audioOnly: true, maxBytes });
-    return { buffer: r.buffer, title: r.title, mimetype: 'audio/mp4' };
+    return withWorker(() => worker.downloadAudio(url, { maxBytes }), async () => {
+        const r = await fetchFile(url, { audioOnly: true, maxBytes });
+        return { buffer: r.buffer, title: r.title, mimetype: 'audio/mp4' };
+    });
 }
 
 /** Downloads video as mp4 (<=720p by default). Returns { buffer, title, mimetype }. */
 async function downloadVideo(url, { maxBytes = 100 * 1024 * 1024, maxHeight = 720 } = {}) {
-    const r = await fetchFile(url, { audioOnly: false, maxBytes, maxHeight });
-    return { buffer: r.buffer, title: r.title, mimetype: 'video/mp4' };
+    return withWorker(() => worker.downloadVideo(url, { maxBytes, maxHeight }), async () => {
+        const r = await fetchFile(url, { audioOnly: false, maxBytes, maxHeight });
+        return { buffer: r.buffer, title: r.title, mimetype: 'video/mp4' };
+    });
 }
 
 /** Search fallback when yt-search breaks. Returns yt-search-shaped objects. */
 async function search(query, limit = 10) {
+    return withWorker(() => worker.search(query, limit), () => searchLocal(query, limit));
+}
+
+async function searchLocal(query, limit = 10) {
     const out = await runChain([
         '--flat-playlist', '--skip-download',
         '--print', '%(id)s\t%(title)s\t%(duration_string)s\t%(view_count)s\t%(channel)s',
@@ -662,5 +698,5 @@ async function downloadFromSoundCloud(title, { expectedSeconds = 0, maxBytes = 4
 module.exports = {
     downloadAudio, downloadVideo, downloadFromSoundCloud, search, getBinary, classify, analyseCookieFile, getCookies,
     isBlocked,
-    _internals: { updateBinaryAtomically, pickSoundCloud, matchSoundCloud, warningsOf, significantWords, parseSoundCloudList, markBlocked, clearBlocked, isBlocked, BLOCK_MS }
+    _internals: { withWorker, updateBinaryAtomically, pickSoundCloud, matchSoundCloud, warningsOf, significantWords, parseSoundCloudList, markBlocked, clearBlocked, isBlocked, BLOCK_MS }
 };

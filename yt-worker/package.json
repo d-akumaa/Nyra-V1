@@ -1,0 +1,10 @@
+{
+  "name": "nyra-yt-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "YouTube download worker for the Nyra bot (wraps utils/ytdlp.js behind a small HTTP API)",
+  "main": "yt-worker/server.js",
+  "scripts": { "start": "node yt-worker/server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "axios": "^1.7.0", "jszip": "^3.10.1" }
+}

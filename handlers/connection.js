@@ -24,6 +24,7 @@ const { createSerialQueue } = require('../utils/credsQueue');
 const diag = require('../utils/diag');
 const { attachStatusAck } = require('../utils/statusAck');
 const tmpUtil = require('../utils/tmp');
+require('../utils/audioSticker').install();   // receive WhatsApp sound stickers (field 134)
 
 let sock = null;
 const MAX_RECONNECT_DELAY = 60000;

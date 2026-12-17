@@ -5,9 +5,10 @@ const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
 const { isAnimatedWebp, animatedWebpToMp4 } = require('../utils/animSticker');
+const audioSticker = require('../utils/audioSticker');
 
 
-const FFMPEG_TIMEOUT_MS = 20000;
+const FFMPEG_TIMEOUT_MS = 40000;
 const FFMPEG_MAX_BUFFER = 1024 * 1024;
 
 
@@ -63,7 +64,26 @@ const runToVid = async ({ sock, msg, remoteJid, PREFIX, prefix }) => {
             buffer = Buffer.concat([buffer, chunk]);
         }
 
-        if (isSticker && isAnimatedWebp(buffer)) {
+        const sound = isSticker ? audioSticker.audioFor(msg.quoted.message.stickerMessage) : null;
+        let soundBuf = null;
+        if (sound) { try { soundBuf = await audioSticker.downloadAudio(sound); } catch (e) { console.error('tovid sound download:', e.message); } }
+
+        if (isSticker && soundBuf) {
+            // Sound sticker → video WITH its audio; the picture loops to the length of the sound.
+            const audioIn = path.join(dir, 'in.ogg');
+            const webpIn = path.join(dir, 'in.webp');
+            fs.writeFileSync(audioIn, soundBuf);
+            fs.writeFileSync(webpIn, buffer);
+            const enc = '-c:v libx264 -preset veryfast -crf 26 -pix_fmt yuv420p -c:a aac -b:a 128k -shortest -movflags +faststart';
+            const scale = 'scale=512:-2:force_original_aspect_ratio=decrease,scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p';
+            if (isAnimatedWebp(buffer)) {
+                const silent = path.join(dir, 'silent.mp4');
+                await animatedWebpToMp4(buffer, silent, dir);
+                await runFfmpeg(`ffmpeg -stream_loop -1 -i "${silent}" -i "${audioIn}" -map 0:v -map 1:a ${enc} -y "${tempOutput}"`);
+            } else {
+                await runFfmpeg(`ffmpeg -loop 1 -i "${webpIn}" -i "${audioIn}" -vf "${scale}" ${enc} -y "${tempOutput}"`);
+            }
+        } else if (isSticker && isAnimatedWebp(buffer)) {
             await animatedWebpToMp4(buffer, tempOutput, dir);
         } else if (isSticker) {
             const tempInput = path.join(dir, 'in.webp');
@@ -93,7 +113,7 @@ module.exports = {
     aliases: ['tovideo', 'mp4'],
     command: ['tovid', 'tovideo', 'mp4'],
     category: 'converter',
-    description: 'Converts a GIF, video or animated sticker into a standard MP4 video.',
+    description: 'Converts a GIF, video, animated sticker or sound sticker (keeps its audio) into a standard MP4 video.',
     tool: {
         natural: true, needs: 'reply',
         usage: 'tovid',

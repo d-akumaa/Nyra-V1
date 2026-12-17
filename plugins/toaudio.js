@@ -3,6 +3,7 @@ const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
 const fs = require('fs');
 const path = require('path');
 const { exec } = require('child_process');
+const audioSticker = require('../utils/audioSticker');
 
 
 const SUCCESS_FOOTER = `> © 𝚴𝚾𝚸𝚨:零 • ᴀᴋᴜᴍᴀ零's Archives`;
@@ -43,7 +44,12 @@ const runToAudio = async ({ sock, msg, remoteJid, PREFIX, prefix }) => {
     const isQuotedVideo = msg?.quoted?.isMedia && msg?.quoted?.type === 'videoMessage';
     const isQuotedAudio = msg?.quoted?.isMedia && msg?.quoted?.type === 'audioMessage';
 
-    if (!isVideo && !isAudio && !isQuotedVideo && !isQuotedAudio) {
+    const stickerSrc = msg?.message?.stickerMessage
+        || (msg?.quoted?.type === 'stickerMessage' ? msg.quoted.message.stickerMessage : null);
+    const stickerSound = stickerSrc ? audioSticker.audioFor(stickerSrc) : null;
+
+    if (!isVideo && !isAudio && !isQuotedVideo && !isQuotedAudio && !stickerSound) {
+        if (stickerSrc) return await msg.reply(line('(・_・;) That sticker has no sound in it, so there is nothing to extract.'));
         return await msg.reply(line(`(￢_￢) Send a video/audio with ${prefixStr}toaudio, or reply to one, to convert it into MP3.`));
     }
 
@@ -52,7 +58,8 @@ const runToAudio = async ({ sock, msg, remoteJid, PREFIX, prefix }) => {
     }
 
     let mediaContent, mediaKind;
-    if (isVideo) { mediaContent = msg.message.videoMessage; mediaKind = 'video'; }
+    if (stickerSound && !isVideo && !isAudio && !isQuotedVideo && !isQuotedAudio) { mediaContent = stickerSound; mediaKind = 'audio'; }
+    else if (isVideo) { mediaContent = msg.message.videoMessage; mediaKind = 'video'; }
     else if (isAudio) { mediaContent = msg.message.audioMessage; mediaKind = 'audio'; }
     else if (isQuotedVideo) { mediaContent = msg.quoted.message.videoMessage; mediaKind = 'video'; }
     else { mediaContent = msg.quoted.message.audioMessage; mediaKind = 'audio'; }
@@ -64,10 +71,14 @@ const runToAudio = async ({ sock, msg, remoteJid, PREFIX, prefix }) => {
     const tempOutput = path.join(tempDir, `temp_toaudio_out_${timestamp}.mp3`);
 
     try {
-        const stream = await downloadContentFromMessage(mediaContent, mediaKind);
         let buffer = Buffer.from([]);
-        for await (const chunk of stream) {
-            buffer = Buffer.concat([buffer, chunk]);
+        if (mediaContent === stickerSound) {
+            buffer = await audioSticker.downloadAudio(stickerSound);
+        } else {
+            const stream = await downloadContentFromMessage(mediaContent, mediaKind);
+            for await (const chunk of stream) {
+                buffer = Buffer.concat([buffer, chunk]);
+            }
         }
         if (!buffer.length) throw new Error('Failed to download media buffer.');
 
@@ -105,7 +116,7 @@ module.exports = {
     aliases: ['tomp3', 'mp3', 'audio'],
     command: ['toaudio', 'tomp3', 'mp3', 'audio'],
     category: 'converter',
-    description: 'Converts a video or audio message into an MP3 track.',
+    description: 'Converts a video, audio message or sound sticker into an MP3 track.',
     tool: {
         natural: true, needs: 'reply',
         usage: 'toaudio',

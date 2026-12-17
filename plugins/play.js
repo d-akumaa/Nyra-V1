@@ -7,6 +7,7 @@ const { execFile } = require('child_process');
 const { resolveYoutubeDownloadCandidates } = require('../utils/ytDownload');
 const mirrors = require('../utils/mirrorHealth');
 const ytdlp = require('../utils/ytdlp');
+const playLinks = require('../utils/playLinks');
 let ytdlCore;
 try { ytdlCore = require('@distube/ytdl-core'); } catch (e) { ytdlCore = null; }
 let ytSearch;
@@ -314,6 +315,12 @@ module.exports = {
                 }
             }))).filter(Boolean);
             if (skipped.length) console.log(`[PLAY] skipping ${skipped.length} mirror(s) that failed recently: ${mirrors.describeSkipped(skipped)}`);
+            // extra sources: Piped, RapidAPI (RAPIDAPI_KEY) and your own PLAY_API_URL, after the free mp3 APIs
+            if (!audioBuffer && idMatch) {
+                const extra = await playLinks.extraLinks({ videoId: idMatch[1], url: apiUrl, query }).catch(() => []);
+                if (extra.length) console.log(`[PLAY] extra sources with a link: ${extra.map(e => e.api.replace('extra://', '')).join(', ')}`);
+                resolved.push(...extra);
+            }
 
             for (const { api, link, key } of resolved) {
                 try {

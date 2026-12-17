@@ -4,8 +4,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certi
 WORKDIR /app
 COPY yt-worker/package.json ./package.json
 RUN npm install --omit=dev --no-audit --no-fund
-# only the four files utils/ytdlp.js needs
-COPY utils/ytdlp.js utils/jsRuntime.js utils/warp.js utils/http.js ./utils/
+# only the files utils/ytdlp.js needs
+COPY utils/ytdlp.js utils/ytWorker.js utils/jsRuntime.js utils/warp.js utils/http.js ./utils/
 COPY yt-worker/server.js ./yt-worker/server.js
 ENV NODE_ENV=production
 EXPOSE 8787

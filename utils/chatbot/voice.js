@@ -61,6 +61,22 @@ const NO_VOICE = /\b(?:don'?t|dont|do\s+not|no|stop|never|without|not)\b[^.!?\n]
 /** Did this text message ask for the answer as a voice note? (the person did not send one) */
 const wantsVoice = text => { const t = String(text || ''); return !!t && !NO_VOICE.test(t) && ASK_VOICE.some(re => re.test(t)); };
 
+// "say we have bread", "tts hello world", "repeat after me: ...": read these exact words aloud (no model involved)
+const SAY_RE = /^(?:(?:hey|yo|hi)[\s,]+)?(?:(?:please|pls|plz)[\s,]+)?(?:(?:can|could|will|would)\s+(?:you|u)\s+)?(?:(?:please|pls|plz)[\s,]+)?(?:say|tts|repeat\s+after\s+me|read\s+out|read\s+aloud)\b[\s:,\-]*(.+)$/is;
+const SAY_NOT = /^(?:something|anything|a\s|an\s|sth|what|why|how|it\b|that\b|you\b|me\b|hi\s+to|hello\s+to|hey\s+to|bye\s+to|goodbye\s+to|more|less|so\b|again\b|out\s+loud|aloud|yes\b|no\b)/i;
+const SAY_THIS = /^(?:say|read|tts|speak)\s+(?:this|that|it)(?:\s+(?:out\s+loud|aloud))?\W*$/i;
+/** The exact words to speak for a "say ..." request ('' when it is not one). `quoted` = the replied-to text, for "say this". */
+function sayText(text, quoted = '') {
+    const t = String(text || '').trim();
+    if (!t) return '';
+    if (SAY_THIS.test(t)) return String(quoted || '').trim().slice(0, 1000);
+    const m = SAY_RE.exec(t);
+    if (!m) return '';
+    const words = m[1].trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+    if (!words || SAY_NOT.test(words)) return '';
+    return words.slice(0, 1000);
+}
+
 /** What was said in this voice note: text, or '' when it can't be read (no key, too long, silence, API trouble). */
 async function transcribe(msg) {
     const a = msg?.message?.audioMessage;
@@ -122,7 +138,10 @@ let synth = async (text, voice) => {
     const tts = new MsEdgeTTS();
     try {
         await tts.setMetadata(voice.name, OUTPUT_FORMAT.WEBM_24KHZ_16BIT_MONO_OPUS);
-        const { audioStream } = await tts.toStream(text, voice.rate && voice.rate !== 1 ? { rate: voice.rate } : undefined);
+        const prosody = {};
+        if (voice.rate && voice.rate !== 1) prosody.rate = voice.rate;
+        if (voice.pitch) prosody.pitch = voice.pitch;                    // e.g. '+8Hz': higher = younger
+        const { audioStream } = await tts.toStream(text, Object.keys(prosody).length ? prosody : undefined);
         return await new Promise((resolve, reject) => {
             const chunks = [];
             audioStream.on('data', c => chunks.push(c));
@@ -186,6 +205,6 @@ async function speak(persona, text) {
 }
 
 module.exports = {
-    enabled, selfTest, isVoiceNote, wantsVoice, transcribe, speak, speakable, voiceFor, toVoiceNote,
+    enabled, selfTest, isVoiceNote, wantsVoice, sayText, transcribe, speak, speakable, voiceFor, toVoiceNote,
     _test: { setSynth: fn => { synth = fn; }, setDownloader: fn => { download = fn; } }
 };

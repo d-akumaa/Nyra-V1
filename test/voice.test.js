@@ -105,8 +105,8 @@ test('transcribe: too long, no download, off switch and no keys all give "" with
 test('speak: text -> Ogg/Opus voice note in the persona\'s voice (real ffmpeg)', { skip: !hasFfmpeg && 'ffmpeg not installed' }, async () => {
     const asked = [];
     voice._test.setSynth(async (text, v) => { asked.push({ text, voice: v.name }); return sine(); });
-    const ogg = await voice.speak(personas.byId('nyra'), '*waves* Hi there! 🌸');
-    assert.deepEqual(asked, [{ text: 'Hi there!', voice: voice.voiceFor(personas.byId('nyra')).name }]);
+    const ogg = await voice.speak(personas.byId('astolfo'), '*waves* Hi there! 🌸');
+    assert.deepEqual(asked, [{ text: 'Hi there!', voice: voice.voiceFor(personas.byId('astolfo')).name }]);
     assert.equal(ogg.toString('ascii', 0, 4), 'OggS');
     assert.ok(ogg.includes(Buffer.from('OpusHead')), 'Opus inside Ogg, the voice-note format');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nyra-vn-check-'));
@@ -148,4 +148,27 @@ test('selfTest reports which stage fails', async () => {
     const r = await voice.selfTest({ id: 'nyra' });
     assert.ok(Array.isArray(r.steps) && r.steps.length >= 1);
     assert.equal(r.steps[0].step, 'msedge-tts installed');
+});
+
+test('sayText: exact words for "say ..." requests, and nothing for chatty uses of "say"', () => {
+    assert.equal(voice.sayText('say we have bread'), 'we have bread');
+    assert.equal(voice.sayText('Say "we have bread"'), 'we have bread');
+    assert.equal(voice.sayText('pls say: good morning everyone'), 'good morning everyone');
+    assert.equal(voice.sayText('can you say hello world'), 'hello world');
+    assert.equal(voice.sayText('tts bread is life'), 'bread is life');
+    assert.equal(voice.sayText('repeat after me: hi'), 'hi');
+    assert.equal(voice.sayText('say this', 'quoted words'), 'quoted words');
+    assert.equal(voice.sayText('read it out loud', 'x'), 'x');
+    for (const no of ['say it out loud', 'say hi to my mom', 'say something', 'what do you say', 'I say no', '', 'say']) {
+        assert.equal(voice.sayText(no), '', no);
+    }
+});
+
+test("Nyra's voice is the young Ana voice and keeps its pitch through voiceFor", () => {
+    const nyra = require('../utils/chatbot/personas').byId('nyra');
+    assert.equal(voice.voiceFor(nyra).name, 'en-US-AnaNeural');
+    assert.equal(voice.voiceFor(nyra).pitch, '+10Hz');
+    process.env.CHATBOT_VOICE_NYRA = 'en-US-JennyNeural';
+    try { assert.equal(voice.voiceFor(nyra).name, 'en-US-JennyNeural'); assert.equal(voice.voiceFor(nyra).pitch, '+10Hz'); }
+    finally { delete process.env.CHATBOT_VOICE_NYRA; }
 });

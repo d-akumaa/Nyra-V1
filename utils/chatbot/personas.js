@@ -23,7 +23,7 @@ const PERSONAS = {
         names: ['nyra'],
         gif: 'anime tsundere', match: /./,
         packs: [],
-        voice: { name: 'en-US-AvaMultilingualNeural' }
+        voice: { name: 'en-US-AnaNeural', rate: 1.08, pitch: '+10Hz' }
     }
 };
 const pronounsOf = p => p?.pronouns || { poss: 'her', obj: 'her' };

@@ -166,6 +166,19 @@ async function handle(sock, msg, { isOwner = false, isFromMe = false } = {}) {
                 heard = await voice.transcribe(msg).catch(() => '');
                 if (heard && msg.isGroup) groupSeq = groupChat.observe(chat, speakerName(msg), `(voice note) ${heard}`);
             }
+            // "say we have bread": speak exactly those words (no model call); if speech fails, fall through to a normal reply
+            if (!wordless && !bareCall && !synthetic && voice.enabled()) {
+                const sayWords = voice.sayText(said, msg.quoted?.body);
+                if (sayWords) {
+                    sock.sendPresenceUpdate?.('recording', chat).catch?.(() => {});
+                    const note = await voice.speak(persona, sayWords).catch(() => null);
+                    if (note) {
+                        const sent = await msg.reply({ audio: note, mimetype: 'audio/ogg; codecs=opus', ptt: true });
+                        state.rememberMessage(chat, sent?.key?.id, persona.id);
+                        return;
+                    }
+                }
+            }
             // or they asked for one in words: "reply with a voice", "say it out loud"
             const voiceAsked = !heard && !wordless && !bareCall && !synthetic && voice.enabled() && voice.wantsVoice(said);
             const voiceWanted = !!heard || voiceAsked;

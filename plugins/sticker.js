@@ -442,5 +442,6 @@ module.exports = {
 
     // used by handlers/message.js (auto mode) and plugins/spm.js (.spm auto)
     autoHandle,
-    imageToWebp
+    imageToWebp,
+    addMetadata          // pack name + author stamp, used by plugins/xsticker.js
 };

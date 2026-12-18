@@ -223,5 +223,6 @@ module.exports = {
     description: 'Downloads video, gifs or images from a Twitter/X link (supports multiple media per post).',
     enabled: true,
     exec: async (ctx) => runTwitter(ctx),
-    execute: async (ctx) => runTwitter(ctx)
+    execute: async (ctx) => runTwitter(ctx),
+    _internals: { downloadTwitter, getUrl }   // used by plugins/xsticker.js
 };

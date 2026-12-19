@@ -67,4 +67,4 @@ async function toClip(buffer, seconds = 15) {
     });
 }
 
-module.exports = { findMedia, download, toJpeg, toClip, ffmpeg };
+module.exports = { findMedia, download, toJpeg, toClip, ffmpeg, probeSeconds, withTemp };

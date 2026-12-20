@@ -1,0 +1,43 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const ts = require('../utils/tiktokSearch');
+
+const reply = data => ({ post: async (url, body, o) => { reply.last = { url, body: String(body), o }; return { status: 200, data }; } });
+const sample = { code: 0, data: { videos: [
+    { video_id: '1', title: '  funny   cat  ', play: '/video/media/play/1.mp4', hdplay: 'https://cdn/1hd.mp4', play_count: 1250000, digg_count: 3400, duration: 75, author: { unique_id: 'catguy' } },
+    { video_id: '2', title: 'slideshow', images: ['a', 'b'], play: 'x' },
+    { video_id: '3', title: 'no media' },
+    { video_id: '4', title: 'ok', play: 'https://cdn/4.mp4', play_count: 12, duration: 9, author: { unique_id: 'b' } }] } };
+
+test('search maps results, drops slideshows and broken rows, makes links absolute', async () => {
+    ts._test.noGap();
+    const r = await ts.search('funny cats', { http: reply(sample), env: {} });
+    assert.deepStrictEqual(r.map(x => x.id), ['1', '4']);
+    assert.equal(r[0].title, 'funny cat');
+    assert.equal(r[0].url, 'https://www.tikwm.com/video/media/play/1.mp4');
+    assert.equal(r[0].hd, 'https://cdn/1hd.mp4');
+    assert.match(reply.last.body, /keywords=funny\+cats/);
+    assert.equal(reply.last.url, 'https://www.tikwm.com/api/feed/search');
+});
+
+test('host can be overridden; rate limits and errors are labelled; empty query refused', async () => {
+    ts._test.noGap();
+    await ts.search('x', { http: reply(sample), env: { TIKTOK_SEARCH_BASE: 'https://mirror.example/' } });
+    assert.equal(reply.last.url, 'https://mirror.example/api/feed/search');
+    ts._test.noGap();
+    await assert.rejects(ts.search('x', { http: reply({ code: -1, msg: 'Free Api Limit: 1 request/second.' }), env: {} }), e => e.kind === 'ratelimit');
+    ts._test.noGap();
+    await assert.rejects(ts.search('x', { http: reply({ code: -1, msg: 'boom' }), env: {} }), e => e.kind === 'other');
+    await assert.rejects(ts.search('  ', { http: reply(sample) }), /empty/);
+});
+
+test('format shows numbered rows with counts and the pick hint; pick list expires', () => {
+    const rows = [{ title: 'funny cat', author: 'catguy', plays: 1250000, likes: 3400, seconds: 75 }, { title: '', author: 'b', plays: 12, likes: 0, seconds: 9 }];
+    const t = ts.format('cats', rows, '.');
+    assert.match(t, /\*1\.\* funny cat/); assert.match(t, /▶ 1\.3M · ❤ 3\.4K · 1:15/); assert.match(t, /\(no caption\)/); assert.match(t, /\.ttsearch 1/);
+    let clock = 1000; ts._test.setClock(() => clock);
+    ts.remember('k', rows);
+    assert.equal(ts.recall('k', 2).author, 'b'); assert.equal(ts.recall('k', 3), null); assert.equal(ts.recall('nope', 1), null);
+    clock += 11 * 60 * 1000;
+    assert.equal(ts.recall('k', 1), null);
+});

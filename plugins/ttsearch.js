@@ -75,7 +75,7 @@ module.exports = {
     category: 'downloader',
     description: 'Search TikTok by keywords (free community search), then pick a result number to download it.',
     cooldown: 4,
-    enabled: true,
+    enabled: false,        // off for now: tikwm's bot check blocks the server (and Cloudflare Workers)
     exec: run,
     execute: run
 };

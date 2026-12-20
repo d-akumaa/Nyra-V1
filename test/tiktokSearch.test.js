@@ -56,3 +56,17 @@ test('a 403 on the main host falls through to GET, then to a mirror; total failu
     ts._test.noGap();
     await assert.rejects(ts.search('x', { http: { post: async () => ({ status: 403, data: 'nope' }), get: async () => ({ status: 403, data: 'nope' }) }, env: {} }), /HTTP 403\) at https:\/\/www\.tikwm\.com/);
 });
+
+test('with a relay host: tikwm links are rewritten to it and the key is sent on search and download', async () => {
+    const env = { TIKTOK_SEARCH_BASE: 'https://relay.example.workers.dev', TIKTOK_SEARCH_KEY: 'sekret' };
+    let seen;
+    const http = { post: async (u, b, o) => { seen = o.headers; return { status: 200, data: { code: 0, data: { videos: [
+        { video_id: '1', play: 'https://www.tikwm.com/video/media/play/1.mp4', hdplay: 'https://cdn.other/1.mp4', author: { unique_id: 'a' } }] } } }; } };
+    ts._test.noGap();
+    const [r] = await ts.search('x', { http, env });
+    assert.equal(seen['x-key'], 'sekret');
+    assert.equal(r.url, 'https://relay.example.workers.dev/video/media/play/1.mp4');
+    assert.equal(r.hd, 'https://cdn.other/1.mp4');
+    assert.equal(ts.downloadHeaders(r.url, env)['x-key'], 'sekret');
+    assert.equal(ts.downloadHeaders(r.hd, env)['x-key'], undefined, 'the key must not leak to other hosts');
+});

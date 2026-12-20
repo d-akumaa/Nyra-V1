@@ -15,7 +15,14 @@ let lastCall = 0;
 let now = () => Date.now();
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-const abs = (u, base) => !u ? '' : /^https?:/.test(u) ? u : `${base}${u.startsWith('/') ? '' : '/'}${u}`;
+const abs = (u, base) => !u ? '' : /^https?:/.test(u) ? u.replace(/^https?:\/\/(www\.)?tikwm\.com/i, base) : `${base}${u.startsWith('/') ? '' : '/'}${u}`;
+/** Headers a video download needs (the relay's key when the link goes through it). */
+const downloadHeaders = (url, env = process.env) => {
+    const h = { 'User-Agent': 'Mozilla/5.0' };
+    const base = (env.TIKTOK_SEARCH_BASE || '').replace(/\/$/, '');
+    if (env.TIKTOK_SEARCH_KEY && base && String(url).startsWith(base)) h['x-key'] = env.TIKTOK_SEARCH_KEY;
+    return h;
+};
 const compact = n => { n = Number(n) || 0; return n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}K` : String(n); };
 
 async function search(query, { count = 8, cursor = 0, http, env = process.env } = {}) {
@@ -29,6 +36,7 @@ async function search(query, { count = 8, cursor = 0, http, env = process.env } 
     const params = { keywords: q, count: String(Math.min(20, count + 4)), cursor: String(cursor), HD: '1' };
     const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
         Accept: 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', Origin: base, Referer: `${base}/` };
+    if (env.TIKTOK_SEARCH_KEY) headers['x-key'] = env.TIKTOK_SEARCH_KEY;     // shared secret for the Cloudflare Worker relay
     // POST first, then the same call as GET: some edge rules only block one of them. Every host in the list is tried.
     const hosts = [base, ...String(env.TIKTOK_SEARCH_FALLBACKS || '').split(',').map(x => x.trim().replace(/\/$/, '')).filter(Boolean)];
     let d = null, last = null;
@@ -66,4 +74,4 @@ const picks = new Map();
 function remember(key, results) { picks.set(key, { at: now(), results }); if (picks.size > 300) for (const [k, v] of picks) if (now() - v.at > PICK_TTL_MS) picks.delete(k); }
 function recall(key, n) { const e = picks.get(key); return e && now() - e.at <= PICK_TTL_MS ? (e.results[n - 1] || null) : null; }
 
-module.exports = { search, format, remember, recall, compact, _test: { setClock: fn => { now = fn; lastCall = 0; }, noGap: () => { lastCall = -1e12; } } };
+module.exports = { search, format, downloadHeaders, remember, recall, compact, _test: { setClock: fn => { now = fn; lastCall = 0; }, noGap: () => { lastCall = -1e12; } } };

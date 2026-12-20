@@ -15,7 +15,7 @@ async function sendVideo(sock, msg, chat, item) {
         let buf = null, lastErr;
         for (const u of urls) {
             try {
-                const r = await axios.get(u, { responseType: 'arraybuffer', timeout: 60000, maxContentLength: MAX_BYTES, maxBodyLength: MAX_BYTES, headers: { 'User-Agent': 'Mozilla/5.0' } });
+                const r = await axios.get(u, { responseType: 'arraybuffer', timeout: 60000, maxContentLength: MAX_BYTES, maxBodyLength: MAX_BYTES, headers: ts.downloadHeaders(u) });
                 buf = Buffer.from(r.data); if (buf.length > 10000) break;
             } catch (e) { lastErr = e; }
         }

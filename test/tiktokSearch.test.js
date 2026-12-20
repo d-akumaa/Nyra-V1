@@ -54,5 +54,5 @@ test('a 403 on the main host falls through to GET, then to a mirror; total failu
     assert.deepStrictEqual(calls.map(c => c.split(' ')[0]), ['POST', 'GET', 'POST', 'GET'].slice(0, calls.length));
     assert.ok(calls.some(c => c.includes('mirror.example')));
     ts._test.noGap();
-    await assert.rejects(ts.search('x', { http: { post: async () => ({ status: 403, data: 'nope' }), get: async () => ({ status: 403, data: 'nope' }) }, env: {} }), /HTTP 403 at https:\/\/www\.tikwm\.com/);
+    await assert.rejects(ts.search('x', { http: { post: async () => ({ status: 403, data: 'nope' }), get: async () => ({ status: 403, data: 'nope' }) }, env: {} }), /HTTP 403\) at https:\/\/www\.tikwm\.com/);
 });

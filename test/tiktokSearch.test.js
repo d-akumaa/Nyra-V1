@@ -34,7 +34,7 @@ test('host can be overridden; rate limits and errors are labelled; empty query r
 test('format shows numbered rows with counts and the pick hint; pick list expires', () => {
     const rows = [{ title: 'funny cat', author: 'catguy', plays: 1250000, likes: 3400, seconds: 75 }, { title: '', author: 'b', plays: 12, likes: 0, seconds: 9 }];
     const t = ts.format('cats', rows, '.');
-    assert.match(t, /\*1\.\* funny cat/); assert.match(t, /▶ 1\.3M · ❤ 3\.4K · 1:15/); assert.match(t, /\(no caption\)/); assert.match(t, /\.ttsearch 1/);
+    assert.match(t, /\*1\.\* funny cat/); assert.match(t, /▶ 1\.3M · ❤ 3\.4K · 1:15/); assert.match(t, /\(no caption\)/); assert.match(t, /Reply to this message with a number/);
     let clock = 1000; ts._test.setClock(() => clock);
     ts.remember('k', rows);
     assert.equal(ts.recall('k', 2).author, 'b'); assert.equal(ts.recall('k', 3), null); assert.equal(ts.recall('nope', 1), null);

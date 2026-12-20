@@ -40,9 +40,9 @@ async function search(query, { count = 8, cursor = 0, http, env = process.env } 
 }
 
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-function format(query, results, prefix = '.') {
+function format(query, results) {
     const rows = results.map((r, i) => `*${i + 1}.* ${r.title ? r.title.slice(0, 70) : '(no caption)'}\n   @${r.author || '?'} · ▶ ${compact(r.plays)} · ❤ ${compact(r.likes)} · ${mmss(r.seconds)}`);
-    return `🎵 *TikTok: ${query}*\n\n${rows.join('\n\n')}\n\nPick one: \`${prefix}ttsearch 1\` (valid for 10 minutes)`;
+    return `🎵 *TikTok: ${query}*\n\n${rows.join('\n\n')}\n\n↩️ Reply to this message with a number to download it.`;
 }
 
 const picks = new Map();

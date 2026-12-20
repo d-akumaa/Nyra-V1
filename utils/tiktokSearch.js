@@ -26,12 +26,29 @@ async function search(query, { count = 8, cursor = 0, http, env = process.env } 
     const gap = MIN_GAP_MS - (now() - lastCall);
     if (gap > 0) await wait(gap);
     lastCall = now();
-    const body = new URLSearchParams({ keywords: q, count: String(Math.min(20, count + 4)), cursor: String(cursor), HD: '1' }).toString();
-    const r = await h.post(`${base}/api/feed/search`, body, { timeout: 25000, validateStatus: () => true,
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0' } });
-    const d = r.data;
-    if (r.status === 429 || /limit/i.test(String(d?.msg || ''))) throw Object.assign(new Error('rate limited'), { kind: 'ratelimit' });
-    if (r.status !== 200 || !d || d.code !== 0) throw Object.assign(new Error(String(d?.msg || `search failed (${r.status})`)), { kind: 'other' });
+    const params = { keywords: q, count: String(Math.min(20, count + 4)), cursor: String(cursor), HD: '1' };
+    const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        Accept: 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', Origin: base, Referer: `${base}/` };
+    // POST first, then the same call as GET: some edge rules only block one of them. Every host in the list is tried.
+    const hosts = [base, ...String(env.TIKTOK_SEARCH_FALLBACKS || '').split(',').map(x => x.trim().replace(/\/$/, '')).filter(Boolean)];
+    let d = null, last = null;
+    for (const host of hosts) {
+        const attempts = [
+            () => h.post(`${host}/api/feed/search`, new URLSearchParams(params).toString(), { timeout: 25000, validateStatus: () => true, headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' } }),
+            () => h.get(`${host}/api/feed/search`, { timeout: 25000, validateStatus: () => true, headers, params })
+        ];
+        for (const go of attempts) {
+            try {
+                const r = await go();
+                if (r.status === 200 && r.data && r.data.code === 0) { d = r.data; break; }
+                const body = typeof r.data === 'string' ? r.data : JSON.stringify(r.data || '');
+                last = { status: r.status, msg: String(r.data?.msg || '') , snippet: body.replace(/\s+/g, ' ').slice(0, 160), host };
+                if (r.status === 429 || /limit/i.test(last.msg)) throw Object.assign(new Error('rate limited'), { kind: 'ratelimit' });
+            } catch (e) { if (e.kind === 'ratelimit') throw e; last = { status: 0, msg: e.message, snippet: '', host }; }
+        }
+        if (d) break;
+    }
+    if (!d) throw Object.assign(new Error(`search failed (HTTP ${last?.status}) at ${last?.host}: ${last?.msg || last?.snippet || 'no detail'}`), { kind: 'other', status: last?.status });
     return (d.data?.videos || []).filter(v => v && (v.hdplay || v.play) && !(v.images && v.images.length)).slice(0, count).map(v => ({
         id: String(v.video_id || v.aweme_id || ''), title: String(v.title || '').replace(/\s+/g, ' ').trim(),
         author: v.author?.unique_id || '', nickname: v.author?.nickname || '', plays: v.play_count || 0, likes: v.digg_count || 0,

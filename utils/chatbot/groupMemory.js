@@ -99,6 +99,29 @@ function fail(personaId, groupJid) {
     if (e) e.retryAt = now() + RETRY_MS;
 }
 
+/** Remove everything about one person (by the names they go by) from this persona's notes and waiting lines. */
+function scrubPerson(personaId, groupJid, aliases) {
+    const { scrubText, mentions } = require('./forgetPerson');
+    const k = key(personaId, groupJid);
+    const e = entries.get(k);
+    if (!e || !aliases || !aliases.size) return { notes: 0, lines: 0 };
+    const before = e.notes;
+    e.notes = cleanNotes(scrubText(e.notes, aliases));
+    const keep = [];
+    let dropped = 0;
+    for (let i = 0; i < e.pending.length; i++) {            // pending is [someone: said, (you): reply] pairs
+        const a = e.pending[i], b = e.pending[i + 1] || '';
+        const speaker = a.split(':')[0];
+        const pair = b.startsWith('(you):');
+        if (mentions(speaker, aliases) || mentions(a, aliases)) { dropped += pair ? 2 : 1; if (pair) i++; }
+        else keep.push(a);
+    }
+    e.pending = keep;
+    busy.delete(k);
+    save();
+    return { notes: before && before !== e.notes ? 1 : 0, lines: dropped };
+}
+
 /** Wipe one persona's notes for a group. Returns whether there was anything. */
 function clear(personaId, groupJid) {
     const k = key(personaId, groupJid);
@@ -157,6 +180,7 @@ const describe = (personaId, groupJid) => {
 };
 
 module.exports = {
+    scrubPerson,
     enabled, EVERY, MAX_NOTES, getNotes, record, take, commit, fail, clear, clearGroup, cleanNotes, summaryMessages, describe,
     _test: { setClock: fn => { now = fn || (() => Date.now()); }, reset: () => { entries.clear(); busy.clear(); }, flush: writeNow }
 };

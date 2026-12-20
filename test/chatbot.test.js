@@ -20,11 +20,18 @@ const resolve = p => require.resolve(path.join(root, p));
 const calls = [];
 const replies = [];               // every text the bot sent in a group/DM
 let engineOut = null;             // when set, the fake engine returns this instead of a normal reply
+const memStore = new Map(), forgotten = [];
+let completeOut = '- You like football.\n- You call yourself Arthur.';
 const mock = (p, exports) => { require.cache[resolve(p)] = { id: resolve(p), filename: resolve(p), loaded: true, exports }; };
 mock('utils/chatbot/engine.js', {
     userKey: (id, jid) => `${id}|${jid}`,
     replyFull: async (id, key, text, opts) => { calls.push({ id, text, opts }); return engineOut || { text: `reply from ${id}`, mood: 'neutral', sticker: 'no' }; },
-    typingDelay: () => 0
+    typingDelay: () => 0,
+    recall: key => memStore.get(key) || [],
+    forget: key => { forgotten.push(key); memStore.delete(key); },
+    getRel: () => ({ score: 12, tier: 'neutral', grudge: '' }),
+    getLove: () => ({ stage: 'x', value: 0, days: 0 }),
+    complete: async () => completeOut
 });
 mock('utils/chatbot/stickers.js', { maybeSend: async () => ({ sent: false }) });
 
@@ -155,9 +162,9 @@ test('router: just "nyra" as a reply to someone\'s message makes her react to it
 
 // ── the .chatbot command ──
 const plugin = require(resolve('plugins/group/chatbot.js'));
-async function cmd(args, { sender = '111@s.whatsapp.net', userRole = 'USER', isOwner = false } = {}) {
+async function cmd(args, { sender = '111@s.whatsapp.net', userRole = 'USER', isOwner = false, pushName = 'Tester' } = {}) {
     const out = [];
-    const msg = { ...makeMsg({ body: '.chatbot ' + args.join(' '), sender }), reply: async t => { out.push(String(t)); return { key: { id: `out${++n}` } }; }, fromMe: false };
+    const msg = { ...makeMsg({ body: '.chatbot ' + args.join(' '), sender, pushName }), reply: async t => { out.push(String(t)); return { key: { id: `out${++n}` } }; }, fromMe: false };
     await plugin.exec({ sock: {}, msg, args, prefix: '.', isOwner, userRole });
     await settle();
     return out.join('\n');
@@ -409,13 +416,13 @@ const groupMemory = require(resolve('utils/chatbot/groupMemory.js'));
 const groupChat = require(resolve('utils/chatbot/groupChat.js'));
 const seedNotes = (id, text) => { groupMemory.record(id, G, { speaker: 'A', said: 'x', reply: 'y' }); groupMemory.commit(id, G, groupMemory.take(id, G), text); };
 
-test('.chatbot memory: read what she remembers; only the owner can wipe it', async () => {
+test('.chatbot notes: read what she remembers; only the owner can wipe it', async () => {
     reset();
     groupMemory._test.reset();
     groupChat.clear(G);
-    assert.match(await cmd(['memory']), /no long-term notes about this chat yet/);
+    assert.match(await cmd(['notes']), /no long-term notes about this chat yet/);
     seedNotes('nyra', 'Tobi is the clown. Femi is always late.');
-    assert.match(await cmd(['memory']), /Tobi is the clown/);
+    assert.match(await cmd(['notes']), /Tobi is the clown/);
     assert.match(await cmd(['memory', 'clear']), /Only the owner/);
     assert.match(await cmd(['memory', 'clear'], { isOwner: true }), /Wiped/);
     assert.equal(groupMemory.getNotes('nyra', G), '');
@@ -546,4 +553,38 @@ test('.chatbot: off / on / quiet are owner-only, status is open', async () => {
     assert.match(await cmd(['quiet', 'nonsense'], { isOwner: true }), /How long/);
     assert.match(await cmd(['quiet', 'off'], { isOwner: true }), /over/);
     assert.equal(state.isQuiet(G), false);
+});
+
+
+test('.chatbot memory: what she personally remembers about YOU, not the group', async () => {
+    reset();
+    memStore.clear();
+    assert.match(await cmd(['memory']), /Nothing yet/);
+    memStore.set('nyra|111@s.whatsapp.net', [{ role: 'user', content: 'my name is Arthur' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'i love football' }]);
+    const out = await cmd(['memory']);
+    assert.match(out, /ʀᴇᴍᴇᴍʙᴇʀꜱ ᴀʙᴏᴜᴛ ʏᴏᴜ/);
+    assert.match(out, /Bond: \*neutral\* \(12\)/);
+    assert.match(out, /You like football/);
+    completeOut = '';
+    assert.match(await cmd(['memory']), /You said: "i love football"/);
+    completeOut = '- You like football.\n- You call yourself Arthur.';
+});
+
+test('.chatbot reset: forgets you AND what the group notes / recent chat say about you, not other people', async () => {
+    reset();
+    memStore.clear(); forgotten.length = 0;
+    groupMemory._test.reset();
+    groupChat.clear(G);
+    memStore.set('nyra|111@s.whatsapp.net', [{ role: 'user', content: "hey I'm Arthur" }]);
+    seedNotes('nyra', 'Arthur is clueless and keeps asking for help. Femi is always late. Lil Art loves football.');
+    groupChat.observe(G, 'Lil Art', 'hello there', '111@s.whatsapp.net');
+    groupChat.observe(G, 'Femi', 'yo', '222@s.whatsapp.net');
+    const out = await cmd(['reset'], { pushName: 'Lil Art' });
+    assert.match(out, /forgotten you/);
+    assert.match(out, /in this group is gone too/);
+    assert.deepEqual(forgotten, ['nyra|111@s.whatsapp.net']);
+    const notes = groupMemory.getNotes('nyra', G);
+    assert.ok(!/Arthur|Lil Art/.test(notes), notes);
+    assert.match(notes, /Femi is always late/);
+    assert.deepEqual(groupChat.recent(G, 10), ['Femi: yo']);
 });

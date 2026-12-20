@@ -38,12 +38,12 @@ function cleanName(raw) {
 const cleanText = raw => Array.from(String(raw || '').normalize('NFKC').replace(BIDI, '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim()).slice(0, LINE_MAX).join('');
 
 /** Remember a line. Returns its number (so the engine can leave the current message out of the context), or 0. */
-function observe(groupJid, who, text) {
+function observe(groupJid, who, text, uid = '') {
     if (!enabled() || !groupJid) return 0;
     const t = cleanText(text);
     if (!t) return 0;
     const list = groups.get(groupJid) || [];
-    const entry = { seq: ++seq, who: cleanName(who) || 'someone', text: t, at: now() };
+    const entry = { seq: ++seq, who: cleanName(who) || 'someone', text: t, at: now(), uid: String(uid || '') };
     list.push(entry);
     while (list.length > MAX_LINES) list.shift();
     groups.delete(groupJid); groups.set(groupJid, list);                 // most recently active last
@@ -68,6 +68,16 @@ function window(groupJid, { n = 60, withinMs = TTL_MS } = {}) {
     return (groups.get(groupJid) || []).filter(e => e.at >= cutoff).slice(-n).map(({ who, text, at }) => ({ who, text, at }));
 }
 
+/** Drop one person's lines (matched by id, or by name for lines recorded without one). Returns how many went. */
+function forgetPerson(groupJid, uid, names = []) {
+    const list = groups.get(groupJid);
+    if (!list) return 0;
+    const lower = new Set([...names].map(n => String(n).toLowerCase()));
+    const keep = list.filter(e => !((uid && e.uid === String(uid)) || (!e.uid && lower.has(e.who.toLowerCase()))));
+    groups.set(groupJid, keep);
+    return list.length - keep.length;
+}
+
 /** Forget a group's recent chat. Returns how many lines went. */
 function clear(groupJid) {
     const n = (groups.get(groupJid) || []).length;
@@ -76,4 +86,4 @@ function clear(groupJid) {
 }
 const count = groupJid => (groups.get(groupJid) || []).length;
 
-module.exports = { enabled, cleanName, cleanText, observe, recent, window, clear, count, MAX_LINES, _test: { setClock: fn => { now = fn || (() => Date.now()); }, reset: () => { groups.clear(); seq = 0; } } };
+module.exports = { enabled, cleanName, cleanText, observe, forgetPerson, recent, window, clear, count, MAX_LINES, _test: { setClock: fn => { now = fn || (() => Date.now()); }, reset: () => { groups.clear(); seq = 0; } } };

@@ -118,7 +118,7 @@ async function handle(sock, msg, { isOwner = false, isFromMe = false } = {}) {
     let groupSeq = 0;
     if (msg.isGroup) {
         if (state.isOff(chat)) return false;
-        if (msg.body && !wordless) groupSeq = groupChat.observe(chat, speakerName(msg), text);     // the group's recent chat
+        if (msg.body && !wordless) groupSeq = groupChat.observe(chat, speakerName(msg), text, msg.sender);     // the group's recent chat
         pick = pickPersona(sock, msg, chat, text);
     } else if (selfChat || (!isFromMe && (isOwner || publicMode()))) {
         // your own chat, or someone DMing the bot in public mode: everything is for her ("nyra" at the start is dropped)
@@ -164,7 +164,7 @@ async function handle(sock, msg, { isOwner = false, isFromMe = false } = {}) {
             if (isVoice && wordless && voice.enabled()) {
                 sock.sendPresenceUpdate?.('recording', chat).catch?.(() => {});
                 heard = await voice.transcribe(msg).catch(() => '');
-                if (heard && msg.isGroup) groupSeq = groupChat.observe(chat, speakerName(msg), `(voice note) ${heard}`);
+                if (heard && msg.isGroup) groupSeq = groupChat.observe(chat, speakerName(msg), `(voice note) ${heard}`, msg.sender);
             }
             // "say we have bread": speak exactly those words (no model call); if speech fails, fall through to a normal reply
             if (!wordless && !bareCall && !synthetic && voice.enabled()) {

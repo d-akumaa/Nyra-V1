@@ -280,6 +280,24 @@ async function handleMessages(sock, messageUpdate) {
             if (!isFromMe && msg.body) {
                 const autoDlActive = msg.isGroup ? groupStore.getAutoDownload(msg.from) : true;
 
+                // .x-s auto: Twitter/X links become stickers by themselves. Only when auto-download is OFF
+                // (auto-download would otherwise grab the same link).
+                if (!autoDlActive && msg.isGroup && groupStore.getXsAuto(msg.from)) {
+                    const xl = detectDownloaderLink(msg.body);
+                    if (xl && xl.commandName === 'twitter' && getCommand('x-s')) {
+                        if (bannedEntry) {
+                            await notifyBanned(msg, bannedEntry);
+                            continue;
+                        }
+                        logger.info(`[${sessionId}] [XS-AUTO] ${msg.pushName} posted a Twitter/X link`);
+                        executeCommand({
+                            sock, msg, commandName: 'x-s', args: [xl.url], remoteJid: msg.from,
+                            prefix: config.defaultPrefix || '.', userIsOwner
+                        }).catch(err => logger.error(`[${sessionId}] x-s auto failed:`, err));
+                        continue;
+                    }
+                }
+
                 if (autoDlActive) {
                     const linkMatch = detectDownloaderLink(msg.body);
 

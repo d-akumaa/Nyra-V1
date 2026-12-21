@@ -9,7 +9,7 @@ const SWITCHES = {
         aliases: ['autodownload', 'dl'],
         description: 'Auto-download Twitter/X, Pinterest, Instagram, TikTok, Facebook, MediaFire, Snapchat, Spotify, or Reddit links with no prefix needed.',
         get: (jid) => groupStore.getAutoDownload(jid),
-        set: (jid, val) => groupStore.setAutoDownload(jid, val)
+        set: (jid, val) => { if (val) groupStore.setXsAuto(jid, false); groupStore.setAutoDownload(jid, val); }
     },
     nsfw: {
         label: 'NSFW Commands',

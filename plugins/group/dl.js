@@ -32,7 +32,9 @@ module.exports = {
             );
         }
 
+        const stopXs = choice === 'on' && groupStore.getXsAuto(msg.from);
+        if (stopXs) groupStore.setXsAuto(msg.from, false);          // the two would grab the same link
         groupStore.setAutoDownload(msg.from, choice === 'on');
-        await msg.reply(line(`📥 Auto-download for links is now *${choice.toUpperCase()}* in this group.`));
+        await msg.reply(line(`📥 Auto-download for links is now *${choice.toUpperCase()}* in this group.${stopXs ? '\n(.x-s auto was switched off, they can\'t run together.)' : ''}`));
     }
 };

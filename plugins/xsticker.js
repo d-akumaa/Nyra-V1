@@ -22,19 +22,39 @@ async function fetchBuffer(url) {
     return Buffer.from(r.data);
 }
 
+/** .x-s auto [on|off] — Twitter/X links sent in this group turn into stickers on their own. */
+async function autoSwitch({ sock, msg, chatJid, args, p }) {
+    const groupStore = require('../services/groupStore');
+    const reply = t => sock.sendMessage(chatJid, { text: line(t) }, { quoted: msg });
+    if (!msg.isGroup) return reply('(￢_￢) .x-s auto works in groups only.');
+    const choice = String(args[1] || '').toLowerCase();
+    const on = groupStore.getXsAuto(chatJid), dlOn = groupStore.getAutoDownload(chatJid);
+    if (choice !== 'on' && choice !== 'off') {
+        return reply(`🐦 *x-s auto:* ${on ? 'ON' : 'OFF'}${dlOn ? '  (auto-download is ON here, turn it off first)' : ''}\nWhen ON, every Twitter/X link sent in this group becomes stickers automatically.\n${p}x-s auto on / ${p}x-s auto off`);
+    }
+    const { isOwner } = require('../utils/permissions');
+    const { isGroupAdmin } = require('../utils/permissions');
+    const allowed = msg.fromMe || isOwner(msg.sender) || await isGroupAdmin(sock, msg.from, msg.sender);
+    if (!allowed) return reply('❌ Only the bot owner or group admins can toggle this.');
+    if (choice === 'on' && dlOn) return reply(`❌ Auto-download is ON in this group, so it would grab the links itself. Turn it off first with ${p}dl off, then ${p}x-s auto on.`);
+    groupStore.setXsAuto(chatJid, choice === 'on');
+    return reply(`🐦 x-s auto is now *${choice.toUpperCase()}* in this group.${choice === 'on' ? ' Twitter/X links become stickers on their own.' : ''}`);
+}
+
 const run = async ({ sock, msg, remoteJid, param, args, commandName, command, PREFIX, prefix }) => {
     const chatJid = remoteJid || msg?.from || msg?.key?.remoteJid;
     if (!chatJid) return;
     const quote = (msg && msg.key && msg.message) ? { quoted: msg } : {};
     const p = PREFIX || prefix || '.';
     const name = String(commandName || command || '').toLowerCase();
+    if (/^auto$/i.test(String(args?.[0] || param || '').trim().split(/\s+/)[0])) return autoSwitch({ sock, msg, chatJid, args: Array.isArray(args) ? args : String(param || '').split(/\s+/), p });
     const wordList = (param || (Array.isArray(args) ? args.join(' ') : '')).toLowerCase().split(/\s+/).filter(w => !/^https?:/.test(w));
     const dir = parseCropDir(wordList);
     const crop = /c$/.test(name) || wordList.includes('crop') || !!dir;      // x-sc / xsc, or "crop" / a direction
 
     const url = twitter().getUrl(param, args, msg);
     if (!url) {
-        return sock.sendMessage(chatJid, { text: line(`(￢_￢) Give me a Twitter/X link.\n${p}x-s <link>  — every photo, video or GIF in the post as stickers\n${p}x-sc <link> [up|down|left|right]  — same, cropped square\nOr reply to a message that has the link.`) }, quote);
+        return sock.sendMessage(chatJid, { text: line(`(￢_￢) Give me a Twitter/X link.\n${p}x-s <link>  — every photo, video or GIF in the post as stickers\n${p}x-sc <link> [up|down|left|right]  — same, cropped square\nOr reply to a message that has the link.\n${p}x-s auto on|off  — every Twitter/X link in the group becomes stickers (auto-download must be off)`) }, quote);
     }
     if (msg?.key?.id) await sock.sendMessage(chatJid, { react: { text: '⏳', key: msg.key } }).catch(() => {});
 
@@ -78,9 +98,9 @@ module.exports = {
     aliases: ['xs', 'x-sc', 'xsc', 'twts', 'twtsc'],
     command: ['x-s', 'xs', 'x-sc', 'xsc'],
     category: 'downloader',
-    description: 'Twitter/X post straight to stickers (.x-s), or cropped square (.x-sc). Too big? It shrinks itself to fit.',
+    description: 'Twitter/X post straight to stickers (.x-s), or cropped square (.x-sc). Too big? It shrinks itself. .x-s auto on|off: every Twitter/X link in the group becomes stickers (autodl must be off).',
     enabled: true,
     exec: async ctx => run(ctx),
     execute: async ctx => run(ctx),
-    _internals: { run }
+    _internals: { run, autoSwitch }
 };

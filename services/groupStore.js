@@ -11,6 +11,7 @@ let data = {
     antilink: {},  // { groupJid: 'off' | 'delete' | 'warn' | 'kick' }
     warnings: {},  // { groupJid: { userJid: count } }
     autoDownload: {}, // { groupJid: true | false } — no-prefix link auto-download toggle
+    xsAuto: {}, // { groupJid: true } — Twitter/X links in chat become stickers on their own (.x-s auto)
     nsfw: {}, // <-- Added for per-group NSFW toggle persistence
     modLog: {}, // { groupJid: [{ ts, action, by, target, reason }] } capped per group
     greetings: {}, // { groupJid: { welcome: {enabled, text}, goodbye: {enabled, text} } }
@@ -89,6 +90,11 @@ module.exports = {
     getAutoDownload: (groupJid) => {
         return !!data.autoDownload[groupJid];
     },
+    setXsAuto: (groupJid, enabled) => {
+        data.xsAuto[groupJid] = !!enabled;
+        saveData();
+    },
+    getXsAuto: (groupJid) => !!(data.xsAuto && data.xsAuto[groupJid]),
     setNsfw: (groupJid, enabled) => {
         data.nsfw[groupJid] = !!enabled;
         saveData();

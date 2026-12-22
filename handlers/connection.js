@@ -515,6 +515,7 @@ async function connectOnce() {
             });
         });
 
+        logger.info(`🔐 Login method: ${config.usePairingCode ? `pairing code (number ${config.phoneNumber ? '+' + config.phoneNumber : 'MISSING: set BOT_PHONE_NUMBER'})` : 'QR code (set USE_PAIRING_CODE=true to use a pairing code instead)'}${sock.authState.creds.registered ? ', already linked' : ''}`);
         if (config.usePairingCode && !sock.authState.creds.registered) {
             if (!config.phoneNumber) {
                 logger.error('❌ USE_PAIRING_CODE is true, but BOT_PHONE_NUMBER is not set in config/.env!');

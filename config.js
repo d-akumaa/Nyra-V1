@@ -23,7 +23,8 @@ const config = {
     owners: parseArrayEnv(process.env.BOT_OWNERS, []),
 
     // Dynamic Pairing Settings (Controlled via .env)
-    usePairingCode: process.env.USE_PAIRING_CODE === 'true',
+    // true / True / 1 / yes / on, with stray spaces or quotes tolerated
+    usePairingCode: /^(true|1|yes|on)$/i.test(String(process.env.USE_PAIRING_CODE || '').trim().replace(/^['"]|['"]$/g, '').split('#')[0].trim()),
     phoneNumber: (process.env.BOT_PHONE_NUMBER || '').replace(/[^0-9]/g, ''),
 
     // File System Paths

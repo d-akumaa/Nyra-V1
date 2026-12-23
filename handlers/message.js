@@ -285,10 +285,6 @@ async function handleMessages(sock, messageUpdate) {
                 if (!autoDlActive && msg.isGroup && groupStore.getXsAuto(msg.from)) {
                     const xl = detectDownloaderLink(msg.body);
                     if (xl && xl.commandName === 'twitter' && getCommand('x-s')) {
-                        if (bannedEntry) {
-                            await notifyBanned(msg, bannedEntry);
-                            continue;
-                        }
                         logger.info(`[${sessionId}] [XS-AUTO] ${msg.pushName} posted a Twitter/X link`);
                         executeCommand({
                             sock, msg, commandName: 'x-s', args: [xl.url], remoteJid: msg.from,

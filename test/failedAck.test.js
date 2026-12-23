@@ -77,3 +77,12 @@ test('decrypt failures of our own messages, without a key, or switched off do no
     await new Promise(r => setTimeout(r, 20));
     assert.strictEqual(n, 0);
 });
+
+test('the [ACK] log lines are summed up instead of one per message', async () => {
+    const info = [];
+    const sock = { sendMessageAck: async () => {} };
+    const hook = createFailedMessageAcker({ getSock: () => sock, logger: { info: m => info.push(m), warn() {} }, delayMs: 0, env: {} });
+    for (let i = 0; i < 25; i++) hook({ key: { id: 'M' + i, remoteJid: 'g@g.us', participant: 'p@lid' } }, 'failed to decrypt message');
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(info.length, 0);                                    // still inside the 10 s window: nothing spammed
+});

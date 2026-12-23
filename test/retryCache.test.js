@@ -63,5 +63,19 @@ test('identical lines within a minute are collapsed, and the count is reported l
     t = 61000;
     l.error('boom');
     assert.strictEqual(out.length, 2);
-    assert.match(out[1], /\+4 identical/);
+    assert.match(out[1], /\+4 (identical|similar)/);
+});
+
+test('a backlog from one sender is one line plus a count, even though every message id differs', () => {
+    const out = [];
+    let t = 0;
+    const lg = createBaileysLogger({ log: m => out.push(m), now: () => t });
+    for (let i = 0; i < 170; i++) lg.error({ err: new Error('No session found to decrypt message'), key: { remoteJid: 'g@g.us', participant: 'p@lid', id: 'ID' + i } }, 'failed to decrypt message');
+    assert.equal(out.length, 1);
+    assert.match(out[0], /id=ID0/);
+    lg.error({ err: new Error('No session found to decrypt message'), key: { remoteJid: 'other@g.us', participant: 'p@lid', id: 'X' } }, 'failed to decrypt message');
+    assert.equal(out.length, 2);                                     // another chat is its own line
+    t = 61000;
+    lg.error({ err: new Error('No session found to decrypt message'), key: { remoteJid: 'g@g.us', participant: 'p@lid', id: 'ID999' } }, 'failed to decrypt message');
+    assert.match(out.at(-1), /\+169 similar/);
 });

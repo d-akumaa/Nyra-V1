@@ -12,6 +12,8 @@ const DECRYPT_TEXT = 'failed to decrypt message';
 const NACK_PARSING_ERROR = 487;       // the same code Baileys itself uses for 'Key used already or never filled'
 const NACK_DELAY_MS = 3000;           // lets Baileys' own retry receipt go out first
 
+const ACK_LOG_MS = 10000;             // the "[ACK] told the server..." lines are summed up per 10 s, not one per message
+
 const isEnabled = (env = process.env) => !['0', 'false', 'off', 'no'].includes(String(env.ACK_FAILED_MESSAGES === undefined ? '1' : env.ACK_FAILED_MESSAGES).trim().toLowerCase());
 
 /** The pieces of a receipt for a <message> node, or null when the node is not usable. */
@@ -41,6 +43,18 @@ function createFailedMessageAcker({ getSock, logger = console, env = process.env
      * message unacknowledged: it comes again on every reconnect and ~50 minutes after each connect the stream is
      * closed with `Stream Errored (ack)` naming it. A NACK ack tells the server we are done with it.
      */
+    let batch = null;                                     // { n, last, timer }
+    const noteAcked = node => {
+        if (!batch) {
+            batch = { n: 0, last: node, timer: setTimeout(() => {
+                const { n, last } = batch; batch = null;
+                logger.info(`[ACK] told the server we are done with ${n} undecryptable message${n === 1 ? '' : 's'} (latest id=${last.attrs.id} from=${last.attrs.from})`);
+            }, ACK_LOG_MS) };
+            if (batch.timer.unref) batch.timer.unref();
+        }
+        batch.n++; batch.last = node;
+    };
+
     function nackUndecryptable(obj) {
         const node = nodeForDecryptFailure(obj);
         if (!node || seen.has('d:' + node.attrs.id)) return false;
@@ -51,7 +65,7 @@ function createFailedMessageAcker({ getSock, logger = console, env = process.env
             if (!sock || typeof sock.sendMessageAck !== 'function') return;
             Promise.resolve()
                 .then(() => sock.sendMessageAck(node, NACK_PARSING_ERROR))
-                .then(() => logger.info(`[ACK] told the server we are done with an undecryptable message (id=${node.attrs.id} from=${node.attrs.from})`))
+                .then(() => noteAcked(node))
                 .catch(e => logger.warn(`[ACK] could not NACK undecryptable message ${node.attrs.id}: ${e && e.message}`));
         }, delayMs);
         if (timer.unref) timer.unref();

@@ -1,7 +1,8 @@
 'use strict';
 // A quiet logger for Baileys. The socket used to run with pino level "silent", which hid every decryption
 // failure. This one prints only errors, as one short line each (sender, message id, reason) instead of
-// pino's multi-kilobyte JSON dumps, and collapses identical lines repeated within a minute.
+// pino's multi-kilobyte JSON dumps, and collapses repeats within a minute. Lines that differ only in the message id count as repeats
+// (a backlog of 170 undecryptable messages from one sender is one line plus a count, not 170 lines).
 
 const DEDUPE_MS = 60 * 1000;
 const LEVELS = { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60, silent: 100 };
@@ -31,11 +32,12 @@ function createBaileysLogger({ log = (m) => console.log(m), level = 'error', now
         const detail = typeof a === 'object' ? describe(a) : '';
         const line = `[baileys] ${name}: ${text}${detail ? ` | ${detail}` : ''}`.slice(0, 400);
         const t = now();
-        const seen = recent.get(line);
+        const sig = line.replace(/\bid=\S+/g, 'id=*');           // same sender / chat / reason, any message id
+        const seen = recent.get(sig);
         if (seen && t - seen.at < DEDUPE_MS) { seen.hidden++; return; }
-        if (seen && seen.hidden) log(`${line} (+${seen.hidden} identical in the last minute)`);
+        if (seen && seen.hidden) log(`${line} (+${seen.hidden} similar in the last minute)`);
         else log(line);
-        recent.set(line, { at: t, hidden: 0 });
+        recent.set(sig, { at: t, hidden: 0 });
         if (recent.size > 200) for (const [k, v] of recent) if (t - v.at > DEDUPE_MS) recent.delete(k);
     };
     const logger = { level };

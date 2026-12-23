@@ -10,6 +10,10 @@ const {
     DisconnectReason
 } = require('@whiskeysockets/baileys');
 const pino = require('pino');
+const { createRetryCounterCache, phoneResendEnabled } = require('../utils/retryCache');
+const { createBaileysLogger } = require('../utils/baileysLog');
+const { createFailedMessageAcker } = require('../utils/failedAck');
+const retryCounterCache = createRetryCounterCache();     // one for every socket, so counts survive reconnects
 let qrcodeTerminal = null;
 try { qrcodeTerminal = require('qrcode-terminal'); } catch { /* falls back to link only */ }
 const { resolveWaVersion } = require('../utils/waVersion');
@@ -494,9 +498,18 @@ async function connectOnce() {
             version,
             auth: state,
             printQRInTerminal: false,
-            logger: pino({ level: 'silent' }),
+            // errors only, one line each: decryption failures used to be invisible (level 'silent')
+            logger: createBaileysLogger({
+                log: (m) => logger.warn(m),
+                level: process.env.BAILEYS_LOG_LEVEL || 'error',
+                // a message Baileys throws on is never acknowledged, which ends in a dropped connection
+                onError: createFailedMessageAcker({ getSock: () => sock, logger })
+            }),
             browser: Browsers.ubuntu('Chrome'),
-            keepAliveIntervalMs: 25000
+            keepAliveIntervalMs: 25000,
+            // see utils/retryCache.js: without this, an undecryptable message can stay unacknowledged and the
+            // server drops the connection 50 minutes later
+            ...(phoneResendEnabled() ? {} : { msgRetryCounterCache: retryCounterCache })
         });
 
         diag.attachSocketTaps(sock, logger);
